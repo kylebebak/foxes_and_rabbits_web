@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Foxes and Rabbits</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+      canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+      #overlay { pointer-events: none; }
+      #help {
+        position: absolute; left: 12px; bottom: 10px; color: rgba(255,255,255,0.45);
+        font: 11px ui-monospace, monospace; pointer-events: none; white-space: pre;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="sim"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="help">drag: attract prey   = / -: prey   2 / 1: predators   g: graph   v: 1v1   space: pause   r: reset</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
