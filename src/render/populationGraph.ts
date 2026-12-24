@@ -24,10 +24,11 @@ export class PopulationGraph {
     this.length = 0;
   }
 
-  draw(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-    ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+  /** ink/backdrop are "r, g, b" strings; preyColor/predColor are CSS colours. */
+  draw(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, preyColor: string, predColor: string, ink: string, backdrop: string): void {
+    ctx.fillStyle = `rgba(${backdrop}, 0.55)`;
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
+    ctx.strokeStyle = `rgba(${ink}, 0.15)`;
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     if (this.length < 2) return;
@@ -36,8 +37,8 @@ export class PopulationGraph {
     const pad = 6;
     const plotH = h - 2 * pad;
     const series: readonly [Float32Array, string][] = [
-      [this.prey, "#ffffff"],
-      [this.pred, "#ff3030"],
+      [this.prey, preyColor],
+      [this.pred, predColor],
     ];
     for (const [values, color] of series) {
       ctx.strokeStyle = color;
@@ -53,7 +54,7 @@ export class PopulationGraph {
       }
       ctx.stroke();
     }
-    ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
+    ctx.fillStyle = `rgba(${ink}, 0.6)`;
     ctx.font = "11px ui-monospace, monospace";
     ctx.fillText(String(Math.round(max)), x + pad + 2, y + pad + 10);
   }

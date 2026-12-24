@@ -1,5 +1,6 @@
 import GUI from "lil-gui";
 import { AgentRenderer } from "./render/agentRenderer.ts";
+import { paletteByName, paletteNames, rgba01, uiColors } from "./render/palettes.ts";
 import { PopulationGraph } from "./render/populationGraph.ts";
 import { defaultParams, type Params } from "./sim/params.ts";
 import { sharedMemory } from "./sim/alloc.ts";
@@ -20,6 +21,7 @@ interface Settings {
   /** Shrink triangles as the world gets bigger, so dense flocks show structure instead of solid white. */
   autoSize: boolean;
   predScale: number;
+  palette: string;
   /** Worker threads for the force phase, in addition to the main thread (needs shared memory). */
   workers: number;
 }
@@ -36,6 +38,7 @@ const settings: Settings = {
   preySizePx: 9,
   autoSize: true,
   predScale: 1.5,
+  palette: "classic",
   workers: sharedMemory ? Math.max(0, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 2) - 1)) : 0,
 };
 
@@ -155,6 +158,10 @@ window.addEventListener("keydown", (e) => {
   if ((e.target as HTMLElement).tagName === "INPUT") return;
   keysDown.add(e.key);
   if (e.key === "h") setUiHidden(!uiHidden);
+  else if (e.key === "c") {
+    settings.palette = paletteNames[(paletteNames.indexOf(settings.palette) + 1) % paletteNames.length];
+    applyPalette();
+  }
   else if (e.key === "f") toggleFullscreen();
   else if (e.key === "Escape" && uiHidden) setUiHidden(false);
   else if (e.key === "g") settings.showGraph = !settings.showGraph;
@@ -201,6 +208,7 @@ simFolder.add({ hide: () => setUiHidden(true) }, "hide").name("hide UI (h)");
 if (document.fullscreenEnabled) simFolder.add({ fullscreen: toggleFullscreen }, "fullscreen").name("fullscreen (f)");
 simFolder.add(settings, "preySizePx", 1, 30, 0.5).name("triangle size");
 simFolder.add(settings, "autoSize").name("shrink with world");
+simFolder.add(settings, "palette", paletteNames).name("colors (c)").onChange(applyPalette);
 
 const flockFolder = gui.addFolder("Flocking");
 flockFolder.add(params, "flockRadiusPx", 10, 200, 1).name("radius [Lv]");
@@ -295,11 +303,21 @@ function threadsText(): string {
   return workers === 0 ? "1 thread (main only)" : `${workers + 1} threads (${workers} worker${workers === 1 ? "" : "s"} + main)`;
 }
 
+/** Page-level colours (canvas clear colour and the rest are read from the palette each frame). */
+function applyPalette(): void {
+  const palette = paletteByName[settings.palette];
+  document.body.style.background = palette.background;
+  helpEl.style.color = `rgba(${uiColors(palette).ink}, 0.45)`;
+}
+
 function render(): void {
+  const palette = paletteByName[settings.palette];
+  const { ink, backdrop } = uiColors(palette);
   const W = params.worldWidthPx;
   const H = params.worldHeightPx;
   gl.viewport(0, 0, simCanvas.width, simCanvas.height);
-  gl.clearColor(0, 0, 0, 1);
+  const [bgR, bgG, bgB] = rgba01(palette.background);
+  gl.clearColor(bgR, bgG, bgB, 1);
   gl.clear(gl.COLOR_BUFFER_BIT);
   // On-screen lengths in CSS px; world px = screen px * worldScale.
   const preyScreenPx = settings.autoSize
@@ -308,35 +326,34 @@ function render(): void {
   const predScreenPx = Math.max(preyScreenPx * settings.predScale, 5); // keep predators findable
   const preyLen = preyScreenPx * settings.worldScale;
   const predLen = predScreenPx * settings.worldScale;
-  preyRenderer.draw(sim.prey, W, H, preyLen, preyLen * 0.5, [1, 1, 1, 1]);
+  preyRenderer.draw(sim.prey, W, H, preyLen, preyLen * 0.5, rgba01(palette.prey));
   // Predators on top, so they stay visible inside dense flocks.
-  predRenderer.draw(sim.pred, W, H, predLen, predLen * 0.5, [1, 0.15, 0.15, 1]);
+  predRenderer.draw(sim.pred, W, H, predLen, predLen * 0.5, rgba01(palette.pred));
 
   const dpr = window.devicePixelRatio || 1;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
   if (uiHidden) return;
   ctx.font = "12px ui-monospace, monospace";
-  ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+  ctx.fillStyle = `rgba(${backdrop}, 0.6)`;
   ctx.fillRect(6, 6, 540, 84);
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = palette.prey;
   ctx.fillText(`prey  ${sim.prey.count}`, 12, 20);
-  ctx.fillStyle = "#ff4040";
+  ctx.fillStyle = palette.pred;
   ctx.fillText(`pred  ${sim.pred.count}`, 12, 36);
-  ctx.fillStyle = "rgba(255,255,255,0.5)";
   // load = share of the frame budget spent simulating + drawing. Below the cap with load near 100%
   // means the sim can't keep up; below the cap with low load means the display/browser is the limit.
   const loadPct = ((perf.simMs + perf.renderMs) * settings.maxFps) / 10;
   const simLimited = perf.fps < settings.maxFps * 0.9 && loadPct > 80;
   const fpsText = `${perf.fps.toFixed(0)}/${settings.maxFps} fps  load ${loadPct.toFixed(0)}%`;
-  ctx.fillStyle = simLimited ? "#ffa030" : "rgba(255,255,255,0.5)";
+  ctx.fillStyle = simLimited ? (palette.light ? "#b35400" : "#ffa030") : `rgba(${ink}, 0.55)`;
   ctx.fillText(fpsText + (simLimited ? "  (sim can't keep up)" : ""), 12, 52);
-  ctx.fillStyle = "rgba(255,255,255,0.5)";
+  ctx.fillStyle = `rgba(${ink}, 0.55)`;
   ctx.fillText(`sim ${perf.simMs.toFixed(1)} ms  draw ${perf.renderMs.toFixed(1)} ms  step ${sim.stepCount}  ${threadsText()}`, 12, 68);
   ctx.fillText(`world ${W}×${H}  ${params.oneVsOne ? "1v1" : "many-to-many"}`, 12, 84);
   if (settings.showGraph) {
     const gw = Math.min(520, window.innerWidth * 0.4);
-    graph.draw(ctx, 12, window.innerHeight - 160 - 28, gw, 160);
+    graph.draw(ctx, 12, window.innerHeight - 160 - 28, gw, 160, palette.prey, palette.pred, ink, backdrop);
   }
 }
 
@@ -360,6 +377,7 @@ function render(): void {
   },
 };
 
+applyPalette();
 requestAnimationFrame(frame);
 
 window.addEventListener("unhandledrejection", (e) => console.error("unhandled rejection:", e.reason?.stack ?? e.reason));
