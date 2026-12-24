@@ -19,6 +19,8 @@ export interface ForceFrame {
   preyVy: Float32Array;
   predX: Float32Array;
   predY: Float32Array;
+  predVx: Float32Array;
+  predVy: Float32Array;
   /** Flocking grid (cell = flock radius). Prey are sorted by it. */
   preyGrid: GridSnapshot;
   preyNear: NearestSnapshot;
@@ -61,8 +63,8 @@ export function computeForces(f: ForceFrame, grids: ForceGrids, range: ForceRang
     const fleeGain = -p.fleeGain * p.interactStrength;
     // Predators toward their nearest prey; prey away from their nearest predator. As in the original,
     // the prey term goes into the flocking accumulator before it is divided by neighbour count.
-    pursue(f, grids.preyNear, f.predX, f.predY, f.preyX, f.preyY, range.predLo, range.predHi, chaseGain, f.predAx, f.predAy);
-    pursue(f, grids.predNear, f.preyX, f.preyY, f.predX, f.predY, range.preyLo, range.preyHi, fleeGain, f.preyAx, f.preyAy);
+    pursue(f, grids.preyNear, f.predX, f.predY, f.preyX, f.preyY, range.predLo, range.predHi, chaseGain, f.predAx, f.predAy, f.predVx, f.predVy, p.predTurnDamping);
+    pursue(f, grids.predNear, f.preyX, f.preyY, f.predX, f.predY, range.preyLo, range.preyHi, fleeGain, f.preyAx, f.preyAy, null, null, 0);
   }
   return flock(f, grids.prey, range.preyLo, range.preyHi, rng);
 }
@@ -70,6 +72,8 @@ export function computeForces(f: ForceFrame, grids: ForceGrids, range: ForceRang
 /**
  * 1v1: each agent in [lo, hi) accelerates toward (gain > 0) or away from (gain < 0) its nearest
  * target with |gain|*delta/d^1.5, unlimited range.
+ * turnDamping > 0 also brakes the velocity component perpendicular to the target direction, so a
+ * chaser turns in instead of orbiting (a pure central pull plus a speed cap gives stable orbits).
  */
 function pursue(
   f: ForceFrame,
@@ -83,6 +87,9 @@ function pursue(
   gain: number,
   outAx: Float32Array,
   outAy: Float32Array,
+  selfVx: Float32Array | null,
+  selfVy: Float32Array | null,
+  turnDamping: number,
 ): void {
   const W = f.params.worldWidthPx;
   const H = f.params.worldHeightPx;
@@ -103,6 +110,13 @@ function pursue(
     const s = gain / (d * Math.sqrt(d));
     outAx[a] += s * dx;
     outAy[a] += s * dy;
+    if (turnDamping > 0 && selfVx && selfVy) {
+      const ux = dx / d;
+      const uy = dy / d;
+      const along = selfVx[a] * ux + selfVy[a] * uy;
+      outAx[a] -= turnDamping * (selfVx[a] - along * ux);
+      outAy[a] -= turnDamping * (selfVy[a] - along * uy);
+    }
   }
 }
 

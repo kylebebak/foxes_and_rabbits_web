@@ -163,6 +163,8 @@ export class Sim {
       preyVy: prey.vy,
       predX: pred.x,
       predY: pred.y,
+      predVx: pred.vx,
+      predVy: pred.vy,
       preyGrid: this.preyGrid.snapshot(),
       preyNear: this.preyNear.snapshot(),
       predNear: this.predNear.snapshot(),

@@ -16,6 +16,8 @@ export interface Params {
   neighbourSampleCount: number;
 
   // Predator-prey interaction
+  /** 1v1 only: brakes predators' sideways velocity relative to their target (0 = original behaviour). */
+  predTurnDamping: number;
   oneVsOne: boolean; // [toggle1v1] predators chase nearest prey, prey flee nearest predator
   interactStrength: number; // [Kp] base strength
   chaseGain: number; // [K1] 1v1 predator chase multiplier
@@ -62,6 +64,7 @@ export function defaultParams(): Params {
     spacingStrength: 0.6,
     neighbourSampleCount: 16,
 
+    predTurnDamping: 0,
     oneVsOne: true,
     interactStrength: 5.5,
     chaseGain: 10,

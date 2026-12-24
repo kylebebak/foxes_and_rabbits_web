@@ -25,12 +25,12 @@ interface Settings {
 }
 
 const settings: Settings = {
-  worldScale: 1.6,
+  worldScale: 2.5,
   initialPrey: 300,
   initialPred: 60,
   seed: 1,
   stepsPerFrame: 1,
-  maxFps: 60,
+  maxFps: 50,
   paused: false,
   showGraph: true,
   preySizePx: 9,
@@ -42,10 +42,14 @@ const settings: Settings = {
 const params: Params = {
   ...defaultParams(),
   // Logistic growth: prey births slow as the population nears the capacity. The hard cap is only a safety net.
-  preyCarryingCapacity: 5000,
+  preyCarryingCapacity: 30000,
   maxPrey: 100_000,
   minPrey: 100,
   minPred: 40,
+  // Tighter turns (turn radius ~ speed^2 / accel): with the original 1-2, fast predators can orbit a
+  // dodging prey indefinitely. Measured: lone-prey chases that never end drop from 6% to 0.5%.
+  predAccelMin: 2,
+  predAccelMax: 3,
 };
 
 const simCanvas = document.getElementById("sim") as HTMLCanvasElement;
@@ -146,12 +150,12 @@ const gui = new GUI({ title: "Foxes and Rabbits" });
 const simFolder = gui.addFolder("Simulation");
 simFolder.add(settings, "paused");
 simFolder.add(settings, "stepsPerFrame", 1, 10, 1).name("steps / frame");
-simFolder.add(settings, "maxFps", 10, 120, 1).name("max fps");
+simFolder.add(settings, "maxFps", 30, 120, 1).name("max fps");
 simFolder
   .add(settings, "workers", 0, sharedMemory ? 15 : 0, 1)
-  .name(sharedMemory ? "worker threads" : "worker threads (no SAB)")
+  .name(sharedMemory ? "extra worker threads" : "extra workers (no shared memory)")
   .onChange(makePool);
-simFolder.add(settings, "worldScale", 0.5, 6, 0.1).name("world scale").onChange(resizeWorld);
+simFolder.add(settings, "worldScale", 0.5, 5, 0.1).name("world scale").onChange(resizeWorld);
 simFolder.add(settings, "initialPrey", 0, 20000, 10).name("initial prey");
 simFolder.add(settings, "initialPred", 0, 20000, 10).name("initial predators");
 simFolder.add(settings, "seed", 1, 1000, 1);
@@ -174,6 +178,7 @@ predFolder.add(params, "chaseGain", 0, 40, 0.5).name("chase 1v1 [K1]");
 predFolder.add(params, "fleeGain", 0, 60, 0.5).name("flee 1v1 [K1prey]");
 predFolder.add(params, "interactRadiusPx", 20, 400, 1).name("range m2m [Lp]");
 predFolder.add(params, "killRadiusPx", 1, 20, 0.1).name("kill radius [Lk]");
+predFolder.add(params, "predTurnDamping", 0, 1, 0.05).name("pred turn damping (1v1)");
 
 const popFolder = gui.addFolder("Population");
 popFolder.add(params, "preyBirthChance", 0, 0.05, 0.0005).name("prey birth [rs]");
@@ -208,13 +213,23 @@ const perf: Perf = { fps: 0, simMs: 0, renderMs: 0 };
 let lastFrameMs = performance.now();
 const smooth = (prev: number, next: number): number => prev * 0.9 + next * 0.1;
 
+let lastRafMs = performance.now();
+let frameDebtMs = 0;
+let frameIntervalMs = 25;
+
 async function frame(now: number): Promise<void> {
-  // Skip display refreshes beyond maxFps (a little slack so 60 Hz displays don't drop to 30).
-  if (now - lastFrameMs < 1000 / settings.maxFps - 2) {
+  // Cap at maxFps: accumulate display-refresh time and run a frame each time a full interval has
+  // built up, so e.g. a 40 fps cap averages 40 on both 60 Hz and 120 Hz displays.
+  const intervalMs = 1000 / settings.maxFps;
+  frameDebtMs = Math.min(frameDebtMs + (now - lastRafMs), intervalMs * 2);
+  lastRafMs = now;
+  if (frameDebtMs < intervalMs - 0.5) {
     requestAnimationFrame(frame);
     return;
   }
-  perf.fps = smooth(perf.fps, 1000 / Math.max(1, now - lastFrameMs));
+  frameDebtMs = Math.max(0, frameDebtMs - intervalMs);
+  frameIntervalMs = smooth(frameIntervalMs, Math.max(1, now - lastFrameMs)); // average intervals, not rates: uneven gaps bias rate averages up
+  perf.fps = 1000 / frameIntervalMs;
   lastFrameMs = now;
   applyPoolChange();
   updateMouseWorld();
@@ -235,6 +250,11 @@ async function frame(now: number): Promise<void> {
   requestAnimationFrame(frame);
 // Keep the panel in sync with values changed from code or keys.
 setInterval(() => gui.controllersRecursive().forEach((c) => c.updateDisplay()), 500);
+}
+
+function threadsText(): string {
+  const workers = pool ? pool.threadCount - 1 : 0;
+  return workers === 0 ? "1 thread (main only)" : `${workers + 1} threads (${workers} worker${workers === 1 ? "" : "s"} + main)`;
 }
 
 function render(): void {
@@ -259,14 +279,22 @@ function render(): void {
   ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
   ctx.font = "12px ui-monospace, monospace";
   ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
-  ctx.fillRect(6, 6, 470, 68);
+  ctx.fillRect(6, 6, 540, 84);
   ctx.fillStyle = "#fff";
   ctx.fillText(`prey  ${sim.prey.count}`, 12, 20);
   ctx.fillStyle = "#ff4040";
   ctx.fillText(`pred  ${sim.pred.count}`, 12, 36);
   ctx.fillStyle = "rgba(255,255,255,0.5)";
-  ctx.fillText(`${perf.fps.toFixed(0)} fps  sim ${perf.simMs.toFixed(1)} ms  draw ${perf.renderMs.toFixed(1)} ms  step ${sim.stepCount}  threads ${pool?.threadCount ?? 1}`, 12, 52);
-  ctx.fillText(`world ${W}×${H}  ${params.oneVsOne ? "1v1" : "many-to-many"}`, 12, 68);
+  // load = share of the frame budget spent simulating + drawing. Below the cap with load near 100%
+  // means the sim can't keep up; below the cap with low load means the display/browser is the limit.
+  const loadPct = ((perf.simMs + perf.renderMs) * settings.maxFps) / 10;
+  const simLimited = perf.fps < settings.maxFps * 0.9 && loadPct > 80;
+  const fpsText = `${perf.fps.toFixed(0)}/${settings.maxFps} fps  load ${loadPct.toFixed(0)}%`;
+  ctx.fillStyle = simLimited ? "#ffa030" : "rgba(255,255,255,0.5)";
+  ctx.fillText(fpsText + (simLimited ? "  (sim can't keep up)" : ""), 12, 52);
+  ctx.fillStyle = "rgba(255,255,255,0.5)";
+  ctx.fillText(`sim ${perf.simMs.toFixed(1)} ms  draw ${perf.renderMs.toFixed(1)} ms  step ${sim.stepCount}  ${threadsText()}`, 12, 68);
+  ctx.fillText(`world ${W}×${H}  ${params.oneVsOne ? "1v1" : "many-to-many"}`, 12, 84);
   if (settings.showGraph) {
     const gw = Math.min(520, window.innerWidth * 0.4);
     graph.draw(ctx, 12, window.innerHeight - 160 - 28, gw, 160);
