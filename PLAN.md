@@ -1,5 +1,7 @@
 # Plan: browser port of foxes_and_rabbits_controls
 
+*This plan was written while the port lived in `web/` inside the Processing sketches repo (`foxes_and_rabbits`), where "the original" and its README live.*
+
 ## Goals
 
 - Port the main sketch to a browser app that runs smoothly (30–60 fps) with **as many agents as possible**: at least 5,000, versus the original's 500 prey cap.
@@ -43,7 +45,6 @@ Drawing 5k triangles is cheap if it's done right.
 ## Layout
 
 ```
-web/
   src/sim/       pure sim core (params, rng, grid, step, metrics)
   src/render/    WebGL2 agent renderer, population graph
   src/main.ts    app wiring: GUI, input, loop
@@ -52,7 +53,7 @@ web/
 
 ## Status
 
-- [x] Sim core with grid + headless runner + benchmark (`web/src/sim`, `node scripts/run.ts`)
+- [x] Sim core with grid + headless runner + benchmark (`src/sim`, `node scripts/run.ts`)
 - [x] PNG snapshots (`--snap=...`)
 - [x] WebGL2 renderer, graph, GUI, input (`npm run dev`)
 - [x] Browser screenshots (`node scripts/shot.ts`, headless Chromium on the real GPU)
@@ -64,8 +65,8 @@ web/
 - [x] Defaults: world scale 2.5, capacity 30000, max fps 50 (slider 30–120). The HUD shows `fps/cap` and `load` (sim+draw time as a share of the frame budget); it turns orange with "sim can't keep up" when fps is under the cap at more than 80% load.
 - [x] Predator acceleration 2–3 (original 1–2). Turn radius is about speed²/accel, and fast predators were orbiting dodging prey. In `scripts/chase-test.ts` (3 predators vs 1 prey, 200 seeds), chases that never end in 3000 steps drop from 12/200 to 1/200. In the big world, the original acceleration lets predators barely outbreed their death rate (no cycles); 2–3 restores cycles. An optional sideways-velocity brake, `predTurnDamping`, defaults to 0.
 - [x] Many-to-many mode at scale settles to a steady state (about 5000 prey / 2100 predators) instead of cycling, and costs about 5 ms/step serially (not threaded).
-- [ ] Deploy to **Cloudflare Pages** (chosen; not done yet). Build command `npm run build`, root dir `web`, output `dist`.
-  - Threads need cross-origin isolation: HTTPS plus `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. `web/public/_headers` already sets these, and Cloudflare Pages reads it from `dist/`. Without the headers the app falls back to 1 thread (about 5k prey at 60 fps).
+- [ ] Deploy to **Cloudflare Pages** (chosen; not done yet). Build command `npm run build`, output `dist`.
+  - Threads need cross-origin isolation: HTTPS plus `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. `public/_headers` already sets these, and Cloudflare Pages reads it from `dist/`. Without the headers the app falls back to 1 thread (about 5k prey at 60 fps).
   - Verified locally: `npm run build && npx vite preview` gives 7 threads at 60 fps, and the worker bundles correctly.
   - Check after deploy: `curl -sI <url> | grep -i cross-origin`, and the HUD should show threads > 1.
 
