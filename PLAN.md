@@ -1,10 +1,8 @@
 # Plan: browser port of foxes_and_rabbits_controls
 
-*This plan was written while the port lived in `web/` inside the Processing sketches repo (`foxes_and_rabbits`), where "the original" and its README live.*
-
 ## Goals
 
-- Port the main sketch to a browser app that runs smoothly (30–60 fps) with **as many agents as possible**: at least 5,000, versus the original's 500 prey cap.
+- Port the main sketch in https://github.com/kylebebak/foxes_and_rabbits to a browser app that runs smoothly (30–60 fps) with **as many agents as possible**.
 - Keep it **faithful** to the flocking and predator–prey rules (see README.md), and high-fidelity at large populations. Cycle periods and other dynamics are allowed to differ at scale. That's expected and fine.
 - Keep **live-tunable parameters** and the **population graph**, which makes the dynamics easy to see.
 - Approximations are fine where they look the same: grid neighbour search, neighbour sampling or caps.
@@ -18,7 +16,7 @@ The bottleneck is computation, not rendering:
 - The nearest-predator and nearest-prey searches are O(prey × predators).
 - Every birth or death reallocates every array, which costs O(n) per event.
 
-Drawing 5k triangles is cheap if it's done right.
+Drawing lots of triangles is cheap if it's done right.
 
 ## Algorithmic fixes
 

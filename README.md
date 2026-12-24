@@ -59,9 +59,28 @@ Each step: compute accelerations, clamp each agent's acceleration and speed to i
 - A spatial hash grid, rebuilt every step by counting sort. Agents are re-sorted into grid order, so neighbours sit next to each other in memory.
 - Neighbour sampling for flocking.
 - Nearest-target search on two levels: a fine grid, plus one representative per occupied cell on a coarse grid for far targets.
-- The force phase runs on Web Workers over shared memory. Threads claim small blocks from an atomic counter, so a slow thread doesn't stall the step.
+- The force phase runs on Web Workers over shared memory (see below).
 - WebGL2 instanced triangles: drawing 50k agents takes about 0.3 ms.
 
-Threads need cross-origin isolation, which means HTTPS plus the COOP/COEP headers. `public/_headers` sets them on Cloudflare (and would on Netlify). Without them the app runs on one thread.
+## Threads and shared memory
 
-See [PLAN.md](PLAN.md) for the design, measurements and deliberate deviations from the original.
+- All per-agent arrays live in `SharedArrayBuffer`s, so workers read and write the same memory with no copying.
+- Each step, the main thread rebuilds the grids. Then every thread, the main one included, claims small blocks of agents from an atomic counter. Each block writes only its own agents' accelerations, so no locks are needed.
+- The default is min(4, cores/2 − 1) workers plus the main thread, which leaves cores free for the browser and OS.
+- `SharedArrayBuffer` only works on *cross-origin isolated* pages, a browser defence against the Spectre attacks. That requires HTTPS plus two headers:
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+The dev server sends them from `vite.config.ts`, and Cloudflare sends them from `public/_header. Without them the app runs on one thread.
+
+## Other things worth knowing
+
+- The fps cap (default 30) also sets sim speed, since each frame advances `steps / frame` steps. The HUD's `load` shows how much of the frame budget the sim and drawing use.
+- `f` toggles fullscreen, using the [Fullscreen API](https://developer.mozilla.org/en-US/docs/Web/API/Fullscreen_API). `h` hides all UI; a hint brings it back.
+- Runs are seeded, so a headless run repeats exactly. Node runs the same TypeScript as the browser, so headless runs exercise the same sim code.
+- `window.app` exposes the sim, settings and perf for debugging. `scripts/shot.ts` drives the app through it.
+
+See [PLAN.md](PLAN.md) for the design, measurements, etc.
