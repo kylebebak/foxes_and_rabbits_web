@@ -12,12 +12,20 @@
         position: absolute; left: 12px; bottom: 10px; color: rgba(255,255,255,0.45);
         font: 11px ui-monospace, monospace; pointer-events: none; white-space: pre;
       }
+      #hint {
+        position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%);
+        padding: 6px 12px; border-radius: 6px; background: rgba(0,0,0,0.65); color: rgba(255,255,255,0.8);
+        font: 12px ui-monospace, monospace; cursor: pointer; user-select: none;
+        opacity: 0; transition: opacity 0.4s; pointer-events: none;
+      }
+      #hint.visible { opacity: 1; pointer-events: auto; }
     </style>
   </head>
   <body>
     <canvas id="sim"></canvas>
     <canvas id="overlay"></canvas>
-    <div id="help">drag: attract prey   = / -: prey   2 / 1: predators   g: graph   v: 1v1   space: pause   r: reset</div>
+    <div id="help">drag: attract prey   = / -: prey   2 / 1: predators   g: graph   v: 1v1   space: pause   r: reset   h: hide UI</div>
+    <div id="hint">h or Esc: show controls (or click here)</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

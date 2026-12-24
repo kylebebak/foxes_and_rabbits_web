@@ -117,11 +117,40 @@ window.addEventListener("pointerup", () => (sim.mouse.active = false));
 window.addEventListener("pointermove", (e) => {
   mouseScreenX = e.clientX;
   mouseScreenY = e.clientY;
+  if (uiHidden) flashHint(2000);
 });
+window.addEventListener("pointerdown", () => uiHidden && flashHint(2500));
+
+// ---- Hide-everything mode (h): just the sim. A hint fades in on mouse/touch activity so the way back
+// is discoverable, and clicking it restores the UI (for touch devices without a keyboard).
+let uiHidden = false;
+let hintTimer = 0;
+const helpEl = document.getElementById("help") as HTMLElement;
+const hintEl = document.getElementById("hint") as HTMLElement;
+hintEl.addEventListener("click", () => setUiHidden(false));
+
+function flashHint(durationMs: number): void {
+  hintEl.classList.add("visible");
+  clearTimeout(hintTimer);
+  hintTimer = window.setTimeout(() => hintEl.classList.remove("visible"), durationMs);
+}
+
+function setUiHidden(hidden: boolean): void {
+  uiHidden = hidden;
+  gui.show(!hidden);
+  helpEl.style.display = hidden ? "none" : "";
+  if (hidden) flashHint(3000);
+  else {
+    clearTimeout(hintTimer);
+    hintEl.classList.remove("visible");
+  }
+}
 window.addEventListener("keydown", (e) => {
   if ((e.target as HTMLElement).tagName === "INPUT") return;
   keysDown.add(e.key);
-  if (e.key === "g") settings.showGraph = !settings.showGraph;
+  if (e.key === "h") setUiHidden(!uiHidden);
+  else if (e.key === "Escape" && uiHidden) setUiHidden(false);
+  else if (e.key === "g") settings.showGraph = !settings.showGraph;
   else if (e.key === "v") params.oneVsOne = !params.oneVsOne;
   else if (e.key === " ") settings.paused = !settings.paused;
   else if (e.key === "r") sim = makeSim();
@@ -161,6 +190,7 @@ simFolder.add(settings, "initialPred", 0, 20000, 10).name("initial predators");
 simFolder.add(settings, "seed", 1, 1000, 1);
 simFolder.add({ reset: () => (sim = makeSim()) }, "reset").name("reset (r)");
 simFolder.add(settings, "showGraph").name("graph (g)");
+simFolder.add({ hide: () => setUiHidden(true) }, "hide").name("hide UI (h)");
 simFolder.add(settings, "preySizePx", 1, 30, 0.5).name("triangle size");
 simFolder.add(settings, "autoSize").name("shrink with world");
 
@@ -277,6 +307,7 @@ function render(): void {
   const dpr = window.devicePixelRatio || 1;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  if (uiHidden) return;
   ctx.font = "12px ui-monospace, monospace";
   ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
   ctx.fillRect(6, 6, 540, 84);
