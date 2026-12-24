@@ -2,7 +2,7 @@
 
 A browser simulation that combines **flocking** (boids-style swarming) with **predator–prey population dynamics** (Lotka–Volterra). Prey (white, "rabbits") flock and breed. Predators (red, "foxes") chase prey, eat them, reproduce when they eat, and die off at a constant rate. The populations cycle instead of settling down: prey boom, predators boom on the surplus, prey crash, predators starve, repeat.
 
-It's a TypeScript + WebGL2 port of a Processing sketch from about 2006, and it runs tens of thousands of agents in real time (capped at 30 fps by default, which is easier to watch; it can go well past 50). The original capped prey at 500.
+It's a TypeScript + WebGL2 port of a Processing sketch from about 2006, and it runs tens of thousands of agents in real time (capped at 30 fps by default, which is easier to watch; it can go well past 50).
 
 ![The app: flocks of prey, packs of predators, and the population graph showing a prey boom up to the carrying capacity followed by a crash](docs/screenshot.png)
 
