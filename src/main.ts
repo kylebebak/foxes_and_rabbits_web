@@ -30,7 +30,7 @@ const settings: Settings = {
   initialPred: 60,
   seed: 1,
   stepsPerFrame: 1,
-  maxFps: 50,
+  maxFps: 30,
   paused: false,
   showGraph: true,
   preySizePx: 9,
@@ -42,7 +42,7 @@ const settings: Settings = {
 const params: Params = {
   ...defaultParams(),
   // Logistic growth: prey births slow as the population nears the capacity. The hard cap is only a safety net.
-  preyCarryingCapacity: 30000,
+  preyCarryingCapacity: 40000,
   maxPrey: 100_000,
   minPrey: 100,
   minPred: 40,
@@ -129,6 +129,12 @@ const helpEl = document.getElementById("help") as HTMLElement;
 const hintEl = document.getElementById("hint") as HTMLElement;
 hintEl.addEventListener("click", () => setUiHidden(false));
 
+/** Real fullscreen (no address bar or tabs). Browsers only allow it from a click or key press. */
+function toggleFullscreen(): void {
+  if (document.fullscreenElement) void document.exitFullscreen();
+  else void document.documentElement.requestFullscreen?.().catch(() => {});
+}
+
 function flashHint(durationMs: number): void {
   hintEl.classList.add("visible");
   clearTimeout(hintTimer);
@@ -149,6 +155,7 @@ window.addEventListener("keydown", (e) => {
   if ((e.target as HTMLElement).tagName === "INPUT") return;
   keysDown.add(e.key);
   if (e.key === "h") setUiHidden(!uiHidden);
+  else if (e.key === "f") toggleFullscreen();
   else if (e.key === "Escape" && uiHidden) setUiHidden(false);
   else if (e.key === "g") settings.showGraph = !settings.showGraph;
   else if (e.key === "v") params.oneVsOne = !params.oneVsOne;
@@ -191,6 +198,7 @@ simFolder.add(settings, "seed", 1, 1000, 1);
 simFolder.add({ reset: () => (sim = makeSim()) }, "reset").name("reset (r)");
 simFolder.add(settings, "showGraph").name("graph (g)");
 simFolder.add({ hide: () => setUiHidden(true) }, "hide").name("hide UI (h)");
+if (document.fullscreenEnabled) simFolder.add({ fullscreen: toggleFullscreen }, "fullscreen").name("fullscreen (f)");
 simFolder.add(settings, "preySizePx", 1, 30, 0.5).name("triangle size");
 simFolder.add(settings, "autoSize").name("shrink with world");
 
@@ -245,7 +253,7 @@ const smooth = (prev: number, next: number): number => prev * 0.9 + next * 0.1;
 
 let lastRafMs = performance.now();
 let frameDebtMs = 0;
-let frameIntervalMs = 25;
+let frameIntervalMs = 1000 / 30;
 
 async function frame(now: number): Promise<void> {
   // Cap at maxFps: accumulate display-refresh time and run a frame each time a full interval has
