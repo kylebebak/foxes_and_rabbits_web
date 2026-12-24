@@ -13,8 +13,10 @@ It's a TypeScript + WebGL2 port of a Processing sketch from about 2006, and it r
 ```sh
 npm install
 npm run dev                      # app at http://localhost:5173 (multi-threaded: the dev server sends COOP/COEP)
-npm run build && npx vite preview  # production build
+npm run deploy                   # build + deploy to Cloudflare (wrangler; run `npx wrangler login` once)
 ```
+
+Live at https://foxes-and-rabbits.foxes-and-rabbits-web.workers.dev
 
 Verification tools, which all run without a screen:
 
@@ -60,6 +62,6 @@ Each step: compute accelerations, clamp each agent's acceleration and speed to i
 - The force phase runs on Web Workers over shared memory. Threads claim small blocks from an atomic counter, so a slow thread doesn't stall the step.
 - WebGL2 instanced triangles: drawing 50k agents takes about 0.3 ms.
 
-Threads need cross-origin isolation, which means HTTPS plus the COOP/COEP headers. `public/_headers` sets them on Netlify and Cloudflare Pages. Without them the app runs on one thread.
+Threads need cross-origin isolation, which means HTTPS plus the COOP/COEP headers. `public/_headers` sets them on Cloudflare (and would on Netlify). Without them the app runs on one thread.
 
 See [PLAN.md](PLAN.md) for the design, measurements and deliberate deviations from the original.

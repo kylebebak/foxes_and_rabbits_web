@@ -65,10 +65,7 @@ Drawing 5k triangles is cheap if it's done right.
 - [x] Defaults: world scale 2.5, capacity 40000, max fps 30 (slider 30–120). The HUD shows `fps/cap` and `load` (sim+draw time as a share of the frame budget); it turns orange with "sim can't keep up" when fps is under the cap at more than 80% load.
 - [x] Predator acceleration 2–3 (original 1–2). Turn radius is about speed²/accel, and fast predators were orbiting dodging prey. In `scripts/chase-test.ts` (3 predators vs 1 prey, 200 seeds), chases that never end in 3000 steps drop from 12/200 to 1/200. In the big world, the original acceleration lets predators barely outbreed their death rate (no cycles); 2–3 restores cycles. An optional sideways-velocity brake, `predTurnDamping`, defaults to 0.
 - [x] Many-to-many mode at scale settles to a steady state (about 5000 prey / 2100 predators) instead of cycling, and costs about 5 ms/step serially (not threaded).
-- [ ] Deploy to **Cloudflare Pages** (chosen; not done yet). Build command `npm run build`, output `dist`.
-  - Threads need cross-origin isolation: HTTPS plus `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. `public/_headers` already sets these, and Cloudflare Pages reads it from `dist/`. Without the headers the app falls back to 1 thread (about 5k prey at 60 fps).
-  - Verified locally: `npm run build && npx vite preview` gives 7 threads at 60 fps, and the worker bundles correctly.
-  - Check after deploy: `curl -sI <url> | grep -i cross-origin`, and the HUD should show threads > 1.
+- [x] Deployed to Cloudflare at https://foxes-and-rabbits.foxes-and-rabbits-web.workers.dev with `npm run deploy` (`wrangler deploy`). Wrangler converted the project from Pages to Workers static assets: `wrangler.jsonc` plus `@cloudflare/vite-plugin` in `vite.config.ts`. `public/_headers` still applies. Checked live: COOP/COEP served, `crossOriginIsolated` true, 4 threads, 30 fps. A brand-new workers.dev subdomain took about 3 minutes to get a TLS certificate.
 
 ## Findings so far
 

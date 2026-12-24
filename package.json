@@ -6,13 +6,17 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "typecheck": "tsc",
-    "sim": "node scripts/run.ts"
+    "sim": "node scripts/run.ts",
+    "deploy": "npm run build && wrangler deploy",
+    "preview": "npm run build && wrangler dev"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.1",
     "@types/node": "^26.6.12",
     "playwright": "^1.66.1",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5"
+    "vite": "^8.4.5",
+    "wrangler": "^4.177.0"
   },
   "dependencies": {
     "lil-gui": "^0.21.0"
