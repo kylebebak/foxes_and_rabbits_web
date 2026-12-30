@@ -8,10 +8,9 @@
     "typecheck": "tsc",
     "sim": "node scripts/run.ts",
     "deploy": "npm run build && wrangler deploy",
-    "preview": "npm run build && wrangler dev"
+    "preview": "npm run build && vite preview"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.1",
     "@types/node": "^26.6.12",
     "playwright": "^1.66.1",
     "typescript": "^7.1.2",
