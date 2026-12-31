@@ -1,10 +1,10 @@
 import { Agents } from "./agents.ts";
 import { f32, i32, u8 } from "./alloc.ts";
-import { computeForces, type ForceFrame, type ForceGrids } from "./kernels.ts";
+import { BLOCK_COUNT, computeBlock, type ForceFrame, type ForceGrids } from "./kernels.ts";
 import { Grid } from "./grid.ts";
 import { NearestIndex } from "./nearest.ts";
 import type { Params } from "./params.ts";
-import { Rng } from "./rng.ts";
+import { Rng, type Seed } from "./rng.ts";
 
 /** Cell size of the fine grids used for nearest-neighbour searches and kills. */
 const NEAR_CELL_PX = 24;
@@ -31,7 +31,10 @@ export interface MouseState {
  */
 export class Sim {
   params: Params;
+  seed: Seed;
+  /** Spawns, births and deaths. The force phase draws from blockRng instead. */
   rng: Rng;
+  blockRng: Rng;
   prey: Agents;
   pred: Agents;
   preyGrid: Grid;
@@ -55,9 +58,11 @@ export class Sim {
   preyEaten: Uint8Array;
   predDead: Uint8Array;
 
-  constructor(params: Params, seed: number, preyCount: number, predCount: number, capacity = 200_000) {
+  constructor(params: Params, seed: Seed, preyCount: number, predCount: number, capacity = 200_000) {
     this.params = params;
+    this.seed = seed;
     this.rng = new Rng(seed);
+    this.blockRng = new Rng(seed);
     this.prey = new Agents(capacity);
     this.pred = new Agents(capacity);
     this.preyGrid = new Grid(capacity);
@@ -116,8 +121,10 @@ export class Sim {
   /** Single-threaded step. See ForcePool for the multi-threaded equivalent. */
   step(): void {
     const frame = this.beginStep();
-    const range = { preyLo: 0, preyHi: frame.preyCount, predLo: 0, predHi: frame.predCount };
-    this.endStep(computeForces(frame, this.grids, range, this.rng));
+    const grids = this.grids;
+    let total = 0;
+    for (let b = 0; b < BLOCK_COUNT; b++) total += computeBlock(frame, grids, b, this.blockRng);
+    this.endStep(total);
   }
 
   /** Serial prologue: grids, sorting, serial-only forces. Returns the frame for the parallel force phase. */
@@ -154,6 +161,7 @@ export class Sim {
 
     return {
       params: p,
+      seed: this.seed,
       stepCount: this.stepCount,
       preyCount: nPrey,
       predCount: nPred,
@@ -357,7 +365,7 @@ export class Sim {
     for (let j = 0; j < nPred && alive > p.minPrey; j++) {
       const xj = pred.x[j];
       const yj = pred.y[j];
-      const nc = grid.cellsAround(xj, yj, p.killRadiusPx);
+      const nc = grid.cellsTouching(xj, yj, p.killRadiusPx);
       const list = grid.cellList;
       let victim = -1;
       for (let c = 0; c < nc && victim < 0; c++) {

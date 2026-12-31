@@ -64,6 +64,8 @@ Drawing lots of triangles is cheap if it's done right.
 - [x] Predator acceleration 2–3 (original 1–2). Turn radius is about speed²/accel, and fast predators were orbiting dodging prey. In `scripts/chase-test.ts` (3 predators vs 1 prey, 200 seeds), chases that never end in 3000 steps drop from 12/200 to 1/200. In the big world, the original acceleration lets predators barely outbreed their death rate (no cycles); 2–3 restores cycles. An optional sideways-velocity brake, `predTurnDamping`, defaults to 0.
 - [x] Many-to-many mode at scale settles to a steady state (about 5000 prey / 2100 predators) instead of cycling, and costs about 5 ms/step serially (not threaded).
 - [x] Deployed to Cloudflare at https://foxes-and-rabbits.foxes-and-rabbits-web.workers.dev with `npm run deploy` (`wrangler deploy`). Wrangler converted the project from Pages to Workers static assets: `wrangler.jsonc` plus `@cloudflare/vite-plugin` in `vite.config.ts`. `public/_headers` still applies. Checked live: COOP/COEP served, `crossOriginIsolated` true, 4 threads, 30 fps. A brand-new workers.dev subdomain took about 3 minutes to get a TLS certificate.
+- [x] Random 128-bit seed (sfc32) on every reset, with `lock seed` to replay. The seed used to be fixed at 1, so every run was the same.
+- [x] Slowdown during long runs: crowding, not a leak. Fixed by splitting crowded cells (`Grid.subdivide`), skipping cells that are too far away, and a tighter kill check. On 4 threads, 13.5k prey + 17.6k predators went from 17.3 to 9.9 ms per step in Chromium and from 18.5 to about 11 ms in Firefox. In Firefox, the same crowds took as long after 6,000+ steps as in a fresh page.
 
 ## Findings so far
 

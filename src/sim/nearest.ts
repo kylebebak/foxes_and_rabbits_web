@@ -14,7 +14,7 @@ export interface NearestSnapshot {
 
 /**
  * Two-level nearest-agent index on the torus:
- * - a fine grid (small cells, so dense flocks cost little to search), searched exactly for a few rings;
+ * - a fine grid (small cells, split further where crowded), searched exactly for a few rings;
  * - if nothing is that close, one representative agent per occupied fine cell, on a coarse grid.
  *   A far target only needs to be roughly nearest, since all it sets is the direction of a weak force.
  */
@@ -50,22 +50,29 @@ export class NearestIndex {
     }
     const repCellPx = Math.max(cellPx * (2 * EXACT_RINGS + 1), Math.sqrt((2 * worldW * worldH) / Math.max(1, n)));
     this.rep.build(this.repX, this.repY, n, worldW, worldH, repCellPx);
+    fine.subdivide(xs, ys);
   }
 
   /**
    * Sets and returns nearestIndex: the nearest agent to (x, y), or -1 if there are none. Exact within
    * EXACT_RINGS fine cells, otherwise the nearest representative.
    */
-  find(xs: Float32Array, ys: Float32Array, x: number, y: number, worldW: number, worldH: number): number {
-    // The nearest representative bounds the true nearest distance, which bounds the fine search.
+  find(xs: Float32Array, ys: Float32Array, x: number, y: number): number {
+    const fine = this.fine;
+    // In a crowd the query point's own cell has someone in it, and that already bounds the search.
+    const own = fine.cellY(y) * fine.cols + fine.cellX(x);
+    if (fine.cellStart[own + 1] > fine.cellStart[own]) {
+      fine.findNearest(xs, ys, x, y);
+      return (this.nearestIndex = fine.nearestIndex);
+    }
+    // Otherwise the nearest representative bounds the true nearest distance.
     const rep = this.rep;
-    rep.findNearest(this.repX, this.repY, x, y, worldW, worldH);
+    rep.findNearest(this.repX, this.repY, x, y);
     if (rep.nearestIndex < 0) return (this.nearestIndex = -1);
     const repNearest = this.repIndex[rep.nearestIndex];
-    const fine = this.fine;
     const rings = Math.ceil(Math.sqrt(rep.nearestDistSq) / Math.min(fine.cellW, fine.cellH));
     if (rings > EXACT_RINGS) return (this.nearestIndex = repNearest);
-    fine.findNearest(xs, ys, x, y, worldW, worldH, rings);
+    fine.findNearest(xs, ys, x, y, rings, rep.nearestDistSq);
     return (this.nearestIndex = fine.nearestIndex >= 0 ? fine.nearestIndex : repNearest);
   }
 

@@ -58,7 +58,10 @@ Each step: compute accelerations, clamp each agent's acceleration and speed to i
 
 - A spatial hash grid, rebuilt every step by counting sort. Agents are re-sorted into grid order, so neighbours sit next to each other in memory.
 - Neighbour sampling for flocking.
-- Nearest-target search on two levels: a fine grid, plus one representative per occupied cell on a coarse grid for far targets.
+- The 3×3 block of cells to search is worked out once per cell, not once per prey.
+- Nearest-target search on two levels: a fine grid, plus one representative per occupied cell on a coarse grid for far targets. The search skips cells that are too far away to beat the best target so far.
+- Crowded cells (over 32 agents) are split into sub-cells of about 4 agents each. Without this, step time jumps when a predator swarm meets a dense flock, because every agent scans the whole crowd around it. That looks like a leak, but it follows crowding, not running time, and goes away when the crowd does.
+- The kill check only looks at cells within the kill radius, usually one or two instead of nine.
 - The force phase runs on Web Workers over shared memory (see below).
 - WebGL2 instanced triangles: drawing 50k agents takes about 0.3 ms.
 
@@ -80,7 +83,8 @@ The dev server sends them from `vite.config.ts`, and Cloudflare sends them from 
 
 - The fps cap (default 30) also sets sim speed, since each frame advances `steps / frame` steps. The HUD's `load` shows how much of the frame budget the sim and drawing use.
 - `f` toggles fullscreen, using the [Fullscreen API](https://developer.mozilla.org/en-US/docs/Web/API/Fullscreen_API). `h` hides all UI; a hint brings it back.
-- Runs are seeded, so a headless run repeats exactly. Node runs the same TypeScript as the browser, so headless runs exercise the same sim code.
+- Every reset draws a new 128-bit random seed, so in practice no two runs are the same. To replay a run, turn on `lock seed` and reset, or type a seed (any text works). For the same run every time, the world size and settings must match too, and you can't touch the mouse or keys that add or remove agents. The number of threads doesn't matter: work is always split into the same 64 blocks, each with its own random stream.
+- Headless runs use seed `1` unless given `--seed=...`, so they repeat exactly. Node runs the same TypeScript as the browser, so headless runs exercise the same sim code.
 - `window.app` exposes the sim, settings and perf for debugging. `scripts/shot.ts` drives the app through it.
 
 See [PLAN.md](PLAN.md) for the design, measurements, etc.

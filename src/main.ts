@@ -5,13 +5,16 @@ import { PopulationGraph } from "./render/populationGraph.ts";
 import { defaultParams, type Params } from "./sim/params.ts";
 import { sharedMemory } from "./sim/alloc.ts";
 import { ForcePool } from "./sim/forcePool.ts";
+import { formatSeed, parseSeed, randomSeed } from "./sim/rng.ts";
 import { Sim } from "./sim/sim.ts";
 
 interface Settings {
   worldScale: number; // world px per screen (CSS) px
   initialPrey: number;
   initialPred: number;
-  seed: number;
+  /** Seed of the current run. Every reset draws a new one unless lockSeed is on. */
+  seed: string;
+  lockSeed: boolean;
   stepsPerFrame: number;
   /** Frames (and so sim steps) per second; 120 Hz displays would otherwise run the sim twice as fast. */
   maxFps: number;
@@ -30,12 +33,13 @@ const settings: Settings = {
   worldScale: 2.5,
   initialPrey: 300,
   initialPred: 60,
-  seed: 1,
+  seed: "",
+  lockSeed: false,
   stepsPerFrame: 1,
   maxFps: 30,
   paused: false,
   showGraph: true,
-  preySizePx: 9,
+  preySizePx: 7.5,
   autoSize: true,
   predScale: 1.5,
   palette: "classic",
@@ -83,7 +87,8 @@ function applyPoolChange(): void {
 function makeSim(): Sim {
   resizeWorld();
   graph.clear();
-  return new Sim(params, settings.seed, settings.initialPrey, settings.initialPred);
+  if (!settings.lockSeed) settings.seed = formatSeed(randomSeed());
+  return new Sim(params, parseSeed(settings.seed), settings.initialPrey, settings.initialPred);
 }
 
 function resizeWorld(): void {
@@ -201,7 +206,9 @@ simFolder
 simFolder.add(settings, "worldScale", 0.5, 5, 0.1).name("world scale").onChange(resizeWorld);
 simFolder.add(settings, "initialPrey", 0, 20000, 10).name("initial prey");
 simFolder.add(settings, "initialPred", 0, 20000, 10).name("initial predators");
-simFolder.add(settings, "seed", 1, 1000, 1);
+// Typing a seed means wanting to run it, so that locks it.
+simFolder.add(settings, "seed").onFinishChange(() => (settings.lockSeed = true));
+simFolder.add(settings, "lockSeed").name("lock seed (replay)");
 simFolder.add({ reset: () => (sim = makeSim()) }, "reset").name("reset (r)");
 simFolder.add(settings, "showGraph").name("graph (g)");
 simFolder.add({ hide: () => setUiHidden(true) }, "hide").name("hide UI (h)");

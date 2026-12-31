@@ -1,7 +1,7 @@
 import type { Grid, GridSnapshot } from "./grid.ts";
 import type { NearestIndex, NearestSnapshot } from "./nearest.ts";
 import type { Params } from "./params.ts";
-import type { Rng } from "./rng.ts";
+import type { Rng, Seed } from "./rng.ts";
 
 /**
  * Everything the parallel force phase reads or writes. Arrays are (ideally) SharedArrayBuffer-backed,
@@ -10,6 +10,7 @@ import type { Rng } from "./rng.ts";
  */
 export interface ForceFrame {
   params: Params;
+  seed: Seed;
   stepCount: number;
   preyCount: number;
   predCount: number;
@@ -49,13 +50,32 @@ export interface ForceRange {
  */
 const SAMPLE_OVERSCAN = 3;
 
-/** Runs the force phase for one index range. Returns the number of flocking neighbours used. */
 export interface ForceGrids {
   prey: Grid;
   preyNear: NearestIndex;
   predNear: NearestIndex;
 }
 
+/**
+ * The force phase is always split into this many blocks, however many threads share them. Each block
+ * has its own random stream, so a seed gives the same run on any number of threads. Small blocks,
+ * claimed dynamically, also mean that a descheduled thread just ends up doing fewer of them.
+ */
+export const BLOCK_COUNT = 64;
+
+/** Runs block b of the force phase. Returns the number of flocking neighbours used. */
+export function computeBlock(f: ForceFrame, grids: ForceGrids, b: number, rng: Rng): number {
+  rng.reseed(f.seed, f.stepCount, b + 1); // block 0 is the sim's own stream
+  const range: ForceRange = {
+    preyLo: Math.floor((f.preyCount * b) / BLOCK_COUNT),
+    preyHi: Math.floor((f.preyCount * (b + 1)) / BLOCK_COUNT),
+    predLo: Math.floor((f.predCount * b) / BLOCK_COUNT),
+    predHi: Math.floor((f.predCount * (b + 1)) / BLOCK_COUNT),
+  };
+  return computeForces(f, grids, range, rng);
+}
+
+/** Runs the force phase for one index range. Returns the number of flocking neighbours used. */
 export function computeForces(f: ForceFrame, grids: ForceGrids, range: ForceRange, rng: Rng): number {
   const p = f.params;
   if (p.oneVsOne && f.preyCount > 0 && f.predCount > 0) {
@@ -96,7 +116,7 @@ function pursue(
   const halfW = W * 0.5;
   const halfH = H * 0.5;
   for (let a = lo; a < hi; a++) {
-    const t = targets.find(targetX, targetY, selfX[a], selfY[a], W, H);
+    const t = targets.find(targetX, targetY, selfX[a], selfY[a]);
     if (t < 0) continue;
     let dx = targetX[t] - selfX[a];
     let dy = targetY[t] - selfY[a];
@@ -141,15 +161,21 @@ function flock(f: ForceFrame, grid: Grid, lo: number, hi: number, rng: Rng): num
   const Ls = p.spacingPx;
   const sampleTarget = p.neighbourSampleCount * SAMPLE_OVERSCAN;
   const cellStart = grid.cellStart;
-  const items = grid.items;
+  const list = grid.cellList;
   let neighbourTotal = 0;
+  // Prey are sorted by cell, so the 3x3 block only changes when i leaves the current cell.
+  let cellEnd = -1;
+  let nc = 0;
+  let candidates = 0;
   for (let i = lo; i < hi; i++) {
     const xi = px[i];
     const yi = py[i];
-    const nc = grid.cellsAround(xi, yi, R);
-    const list = grid.cellList;
-    let candidates = 0;
-    for (let c = 0; c < nc; c++) candidates += cellStart[list[c] + 1] - cellStart[list[c]];
+    if (i >= cellEnd) {
+      nc = grid.cellsAround(xi, yi, R);
+      cellEnd = cellStart[list[0] + 1];
+      candidates = 0;
+      for (let c = 0; c < nc; c++) candidates += cellStart[list[c] + 1] - cellStart[list[c]];
+    }
     let stride = 1;
     let pos = 0;
     if (sampleTarget > 0 && candidates > sampleTarget) {
@@ -165,7 +191,7 @@ function flock(f: ForceFrame, grid: Grid, lo: number, hi: number, rng: Rng): num
       const start = cellStart[cell];
       const limit = base + cellStart[cell + 1] - start;
       while (pos < limit) {
-        const j = items[start + ((pos - base) | 0)];
+        const j = start + ((pos - base) | 0); // sorted: slot = index
         pos += stride;
         if (j === i) continue;
         let dx = px[j] - xi;

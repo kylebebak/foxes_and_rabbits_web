@@ -7,6 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { flockMetrics } from "../src/sim/metrics.ts";
 import { defaultParams, type Params } from "../src/sim/params.ts";
+import { parseSeed } from "../src/sim/rng.ts";
 import { Sim } from "../src/sim/sim.ts";
 import { snapshot } from "./png.ts";
 
@@ -27,14 +28,14 @@ for (const [name, value] of argByName) {
 
 const steps = num("steps", 3000);
 const every = num("every", 100);
-const seed = num("seed", 1);
+const seed = argByName.get("seed") ?? "1"; // any text, or a seed copied from the app
 const snapSteps: Set<number> = new Set((argByName.get("snap") ?? "").split(",").filter(Boolean).map(Number));
 const outDir = argByName.get("out") ?? "out";
 const metricsOn = argByName.get("metrics") !== "false";
 if (snapSteps.size > 0) mkdirSync(outDir, { recursive: true });
 
-const sim = new Sim(params, seed, num("prey", 25), num("pred", 15));
-console.log(`world ${params.worldWidthPx}x${params.worldHeightPx} sample=${params.neighbourSampleCount} 1v1=${params.oneVsOne}`);
+const sim = new Sim(params, parseSeed(seed), num("prey", 25), num("pred", 15));
+console.log(`seed ${seed} world ${params.worldWidthPx}x${params.worldHeightPx} sample=${params.neighbourSampleCount} 1v1=${params.oneVsOne}`);
 console.log("step   prey   pred  ms/step  nbrUsed  polar  nnPx  nbrExact");
 
 let windowMs = 0;
