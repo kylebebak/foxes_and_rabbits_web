@@ -16,7 +16,7 @@ npm run dev                      # app at http://localhost:5173 (multi-threaded:
 npm run deploy                   # build + deploy to Cloudflare (wrangler; run `npx wrangler login` once)
 ```
 
-Live at https://foxes-and-rabbits.foxes-and-rabbits-web.workers.dev
+Live at https://foxes-and-rabbits.kylebebak.workers.dev
 
 Verification tools, which all run without a screen:
 
