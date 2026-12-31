@@ -261,29 +261,40 @@ interface Perf {
   fps: number;
   simMs: number;
   renderMs: number;
+  /** Time between the browser's animation callbacks, whether or not they ran a frame. */
+  tickMs: number;
 }
-const perf: Perf = { fps: 0, simMs: 0, renderMs: 0 };
+const perf: Perf = { fps: 0, simMs: 0, renderMs: 0, tickMs: 1000 / 60 };
 let lastFrameMs = performance.now();
 const smooth = (prev: number, next: number): number => prev * 0.9 + next * 0.1;
 
 let lastRafMs = performance.now();
 let frameDebtMs = 0;
 let frameIntervalMs = 1000 / 30;
+let frameRunning = false;
 
-async function frame(now: number): Promise<void> {
+/**
+ * Asks for the next callback straight away, not once the step is done: a browser that is slow to call
+ * back would otherwise add its delay to every step, instead of the two overlapping.
+ */
+function onAnimationFrame(now: number): void {
+  requestAnimationFrame(onAnimationFrame);
   // Cap at maxFps: accumulate display-refresh time and run a frame each time a full interval has
   // built up, so e.g. a 40 fps cap averages 40 on both 60 Hz and 120 Hz displays.
   const intervalMs = 1000 / settings.maxFps;
   frameDebtMs = Math.min(frameDebtMs + (now - lastRafMs), intervalMs * 2);
+  perf.tickMs = smooth(perf.tickMs, now - lastRafMs);
   lastRafMs = now;
-  if (frameDebtMs < intervalMs - 0.5) {
-    requestAnimationFrame(frame);
-    return;
-  }
+  if (frameRunning || frameDebtMs < intervalMs - 0.5) return;
   frameDebtMs = Math.max(0, frameDebtMs - intervalMs);
   frameIntervalMs = smooth(frameIntervalMs, Math.max(1, now - lastFrameMs)); // average intervals, not rates: uneven gaps bias rate averages up
   perf.fps = 1000 / frameIntervalMs;
   lastFrameMs = now;
+  frameRunning = true;
+  void runFrame().finally(() => (frameRunning = false));
+}
+
+async function runFrame(): Promise<void> {
   applyPoolChange();
   updateMouseWorld();
   applyHeldKeys();
@@ -300,10 +311,10 @@ async function frame(now: number): Promise<void> {
   render();
   perf.simMs = smooth(perf.simMs, t1 - t0);
   perf.renderMs = smooth(perf.renderMs, performance.now() - t1);
-  requestAnimationFrame(frame);
+}
+
 // Keep the panel in sync with values changed from code or keys.
 setInterval(() => gui.controllersRecursive().forEach((c) => c.updateDisplay()), 500);
-}
 
 function threadsText(): string {
   const workers = pool ? pool.threadCount - 1 : 0;
@@ -352,7 +363,7 @@ function render(): void {
   // means the sim can't keep up; below the cap with low load means the display/browser is the limit.
   const loadPct = ((perf.simMs + perf.renderMs) * settings.maxFps) / 10;
   const simLimited = perf.fps < settings.maxFps * 0.9 && loadPct > 80;
-  const fpsText = `${perf.fps.toFixed(0)}/${settings.maxFps} fps  load ${loadPct.toFixed(0)}%`;
+  const fpsText = `${perf.fps.toFixed(0)}/${settings.maxFps} fps  load ${loadPct.toFixed(0)}%  browser ${(1000 / perf.tickMs).toFixed(0)} Hz`;
   ctx.fillStyle = simLimited ? (palette.light ? "#b35400" : "#ffa030") : `rgba(${ink}, 0.55)`;
   ctx.fillText(fpsText + (simLimited ? "  (sim can't keep up)" : ""), 12, 52);
   ctx.fillStyle = `rgba(${ink}, 0.55)`;
@@ -385,6 +396,6 @@ function render(): void {
 };
 
 applyPalette();
-requestAnimationFrame(frame);
+requestAnimationFrame(onAnimationFrame);
 
 window.addEventListener("unhandledrejection", (e) => console.error("unhandled rejection:", e.reason?.stack ?? e.reason));

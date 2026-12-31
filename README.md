@@ -64,6 +64,7 @@ Each step: compute accelerations, clamp each agent's acceleration and speed to i
 - The kill check only looks at cells within the kill radius, usually one or two instead of nine.
 - The force phase runs on Web Workers over shared memory (see below).
 - WebGL2 instanced triangles: drawing 50k agents takes about 0.3 ms.
+- **Lesson: call `requestAnimationFrame` first, not after an async step.** The loop used to ask for the next frame only once the step was done, so any delay in the browser's callback was added to the step time. After thousands of steps in Firefox, fps fell to 17–27 while `load` was as low as 11%. If fps drops and `load` is low, look at the frame loop, not the sim. The HUD's `browser` figure shows how often the browser calls back.
 
 ## Threads and shared memory
 
